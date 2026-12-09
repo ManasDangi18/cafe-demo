@@ -61,7 +61,7 @@
     .hh-banner { background: linear-gradient(90deg, #7c3aed, #db2777); color: #fff; text-align: center; padding: 8px; font-size: 0.82rem; font-weight: 600; }
 
     /* Header */
-    .app-header { background: var(--card); padding: 14px 16px; border-bottom: 1px solid var(--border); position: sticky; top: 41px; z-index: 20; }
+    .app-header { background: var(--card); padding: 14px 16px; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20; }
     .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
     .header-top h1 { font-size: 1.25rem; color: var(--brand); font-weight: 700; }
     .table-badge { background: var(--brand); color: #fff; padding: 2px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; display: inline-block; margin-top: 2px; }
@@ -249,17 +249,7 @@
 </head>
 <body>
 
-  <!-- TOP MODE SWITCHER BAR -->
-  <div class="demo-bar">
-    <div style="display:flex;align-items:center;gap:8px;">
-      <span class="demo-pill">CAFE QR MENU</span>
-      <span>Mode:</span>
-    </div>
-    <div class="demo-actions">
-      <button id="btnCustMode" class="mode-btn active" onclick="showCustomerView()">📱 Customer Menu</button>
-      <button id="btnOwnerMode" class="mode-btn" onclick="showOwnerView()">🔐 Admin Panel</button>
-    </div>
-  </div>
+
 
   <div id="toastBox" class="toast hidden"></div>
 
@@ -328,7 +318,7 @@
         <a id="mapsLink" href="#" target="_blank">📍 Google Maps</a>
         <a id="callLink" href="#">📞 Call Cafe</a>
       </div>
-      <p>© <span id="footerCafeName">The Roast & Crumb Cafe</span> • Smart Digital QR Menu</p>
+      <p id="secretAdminTrigger" style="cursor:default;user-select:none;">© <span id="footerCafeName">The Roast & Crumb Cafe</span> • Smart Digital QR Menu</p>
     </footer>
   </div>
 
@@ -357,19 +347,27 @@
           <p style="font-size:0.82rem;color:var(--muted);">Changes auto-save in your browser (even after refresh) & stay active until their expiry time.</p>
         </div>
         <div class="btn-group">
-          <button onclick="showCustomerView()" class="secondary-btn">👁️ View Menu</button>
+          <button onclick="showCustomerView()" class="secondary-btn">👁️ Preview Menu</button>
+          <button onclick="exportStandaloneHTML()" class="primary-btn" style="background:#16a34a;">⬇ Download Updated index.html</button>
           <button onclick="lockAdminPanel()" class="danger-btn">Lock</button>
         </div>
       </div>
 
-      <!-- 1. Cafe Details -->
+      <!-- 1. Full Cafe Details, WhatsApp, UPI, Timings & Password -->
       <div class="card-box">
-        <h3 style="margin-bottom:10px;">1. Cafe Details & Branding</h3>
+        <h3 style="margin-bottom:10px;">1. Cafe Details, WhatsApp, UPI, Timings & Admin Password</h3>
         <div class="form-grid">
           <div><label style="font-size:0.78rem;">Cafe Name</label><input type="text" id="cfgCafeName" /></div>
+          <div><label style="font-size:0.78rem;">Owner WhatsApp (with 91, no +)</label><input type="text" id="cfgWhatsapp" /></div>
+          <div><label style="font-size:0.78rem;">Cafe UPI ID (for Scan & Pay)</label><input type="text" id="cfgUpiId" placeholder="yourcafe@upi" /></div>
           <div><label style="font-size:0.78rem;">Brand Primary Color</label><input type="color" id="cfgBrandColor" /></div>
+          <div><label style="font-size:0.78rem;">Opening Time</label><input type="time" id="cfgOpenTime" /></div>
+          <div><label style="font-size:0.78rem;">Closing Time</label><input type="time" id="cfgCloseTime" /></div>
           <div><label style="font-size:0.78rem;">Google Review Link</label><input type="url" id="cfgGoogleReview" /></div>
+          <div><label style="font-size:0.78rem;">Instagram Link</label><input type="url" id="cfgInsta" /></div>
+          <div><label style="font-size:0.78rem;">Google Maps Link</label><input type="url" id="cfgMaps" /></div>
           <div><label style="font-size:0.78rem;">Cafe Phone</label><input type="text" id="cfgPhone" /></div>
+          <div><label style="font-size:0.78rem;">Admin Panel Password</label><input type="text" id="cfgAdminPass" /></div>
         </div>
         <button onclick="applyConfigToPreview()" class="secondary-btn">Save Settings</button>
       </div>
@@ -759,12 +757,31 @@
       return remMins + "m left";
     }
 
-    function initApp() {
-      applyBrandAndTheme();
+    function detectTableNumber() {
       var params = new URLSearchParams(window.location.search);
-      var tableNo = params.get("table") || "1";
+      var t = params.get("table") || params.get("t");
+      if (!t && window.location.hash) {
+        var hashClean = window.location.hash.replace(/^#\/?/, "");
+        if (hashClean.indexOf("table=") !== -1) {
+          var hParams = new URLSearchParams(hashClean.indexOf("?") !== -1 ? hashClean.split("?")[1] : hashClean);
+          t = hParams.get("table") || hParams.get("t");
+        } else if (/^\d+$/.test(hashClean)) {
+          t = hashClean;
+        }
+      }
+      return (t && String(t).trim()) ? String(t).trim() : "1";
+    }
+
+    function syncTableDisplay() {
+      var tableNo = detectTableNumber();
       document.getElementById("tableBadge").textContent = "Table #" + tableNo;
       document.getElementById("orderTableInput").value = tableNo;
+    }
+
+    function initApp() {
+      applyBrandAndTheme();
+      syncTableDisplay();
+      window.addEventListener("hashchange", syncTableDisplay);
 
       renderCustomerUI();
 
@@ -1275,12 +1292,10 @@
       document.getElementById("reviewModal").classList.add("hidden");
     }
 
-    // ================= ADMIN LOGIN & PANEL LOGIC =================
+    // ================= SECRET ADMIN LOGIN & PANEL LOGIC =================
     function showCustomerView() {
       document.getElementById("ownerBuilderView").classList.add("hidden");
       document.getElementById("customerAppView").classList.remove("hidden");
-      document.getElementById("btnCustMode").classList.add("active");
-      document.getElementById("btnOwnerMode").classList.remove("active");
       applyBrandAndTheme();
       renderCustomerUI();
       updateCartBar();
@@ -1289,8 +1304,6 @@
     function showOwnerView() {
       document.getElementById("customerAppView").classList.add("hidden");
       document.getElementById("ownerBuilderView").classList.remove("hidden");
-      document.getElementById("btnCustMode").classList.remove("active");
-      document.getElementById("btnOwnerMode").classList.add("active");
 
       if (sessionStorage.getItem("cafe_admin_unlocked") === "1") {
         document.getElementById("adminLoginScreen").classList.add("hidden");
@@ -1332,9 +1345,16 @@
     function loadBuilderFields() {
       var s = CAFE_DATA.settings;
       document.getElementById("cfgCafeName").value = s.cafeName;
+      document.getElementById("cfgWhatsapp").value = s.whatsapp;
+      document.getElementById("cfgUpiId").value = s.upiId || "";
       document.getElementById("cfgBrandColor").value = s.brandColor;
+      document.getElementById("cfgOpenTime").value = s.openTime;
+      document.getElementById("cfgCloseTime").value = s.closeTime;
       document.getElementById("cfgGoogleReview").value = s.googleReview;
+      document.getElementById("cfgInsta").value = s.instagram;
+      document.getElementById("cfgMaps").value = s.maps;
       document.getElementById("cfgPhone").value = s.phone;
+      document.getElementById("cfgAdminPass").value = s.adminPassword || "admin123";
 
       document.getElementById("cfgHhEnabled").checked = Boolean(CAFE_DATA.happyHour.enabled);
       document.getElementById("cfgHhStart").value = CAFE_DATA.happyHour.start || "16:00";
@@ -1354,18 +1374,17 @@
     }
 
     function applyConfigToPreview() {
-      var prev = CAFE_DATA.settings;
       CAFE_DATA.settings = {
         cafeName: document.getElementById("cfgCafeName").value.trim() || "My Cafe",
-        whatsapp: prev.whatsapp,
-        upiId: prev.upiId,
+        whatsapp: document.getElementById("cfgWhatsapp").value.trim(),
+        upiId: document.getElementById("cfgUpiId").value.trim(),
         brandColor: document.getElementById("cfgBrandColor").value,
-        openTime: prev.openTime,
-        closeTime: prev.closeTime,
-        adminPassword: prev.adminPassword || "admin123",
+        openTime: document.getElementById("cfgOpenTime").value,
+        closeTime: document.getElementById("cfgCloseTime").value,
+        adminPassword: document.getElementById("cfgAdminPass").value.trim() || "admin123",
         googleReview: document.getElementById("cfgGoogleReview").value.trim(),
-        instagram: prev.instagram,
-        maps: prev.maps,
+        instagram: document.getElementById("cfgInsta").value.trim(),
+        maps: document.getElementById("cfgMaps").value.trim(),
         phone: document.getElementById("cfgPhone").value.trim()
       };
       persistCafeData();
@@ -1562,7 +1581,63 @@
       }).join("");
     }
 
-    window.addEventListener("DOMContentLoaded", initApp);
+    function exportStandaloneHTML() {
+      applyConfigToPreview();
+      // Bump storage key version automatically so every customer browser loads the newly exported menu/offers immediately
+      var newStorageVer = "cafe_qr_data_" + Date.now();
+      var docClone = document.documentElement.cloneNode(true);
+      docClone.querySelector("#customerAppView").classList.remove("hidden");
+      docClone.querySelector("#ownerBuilderView").classList.add("hidden");
+      docClone.querySelector("#adminLoginScreen").classList.remove("hidden");
+      docClone.querySelector("#adminDashboardContent").classList.add("hidden");
+      docClone.querySelector("#cartModal").classList.add("hidden");
+      docClone.querySelector("#customModal").classList.add("hidden");
+      docClone.querySelector("#reviewModal").classList.add("hidden");
+      docClone.querySelector("#toastBox").classList.add("hidden");
+      docClone.querySelector("#offersStrip").innerHTML = "";
+      docClone.querySelector("#categoryTabs").innerHTML = "";
+      docClone.querySelector("#menuGrid").innerHTML = "";
+
+      var cfgScript = docClone.querySelector("#cafeConfigScript");
+      cfgScript.textContent = "\n    var DEFAULT_CAFE_DATA = " + JSON.stringify(CAFE_DATA, null, 2) + ";\n  ";
+
+      var finalHtml = "<!DOCTYPE html>\n" + docClone.outerHTML;
+      finalHtml = finalHtml.replace(/var STORAGE_KEY = "[^"]+";/, 'var STORAGE_KEY = "' + newStorageVer + '";');
+
+      var blob = new Blob([finalHtml], { type: "text/html" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "index.html";
+      a.click();
+      showToast("⬇ Downloaded updated index.html! Ready for Netlify.");
+    }
+
+    function setupSecretAdminAccess() {
+      var params = new URLSearchParams(window.location.search);
+      var isSecretUrl = params.get("admin") === "1" || window.location.hash === "#admin";
+      if (isSecretUrl) {
+        showOwnerView();
+      }
+      var tapCount = 0;
+      var tapTimer = null;
+      var trigger = document.getElementById("secretAdminTrigger");
+      if (trigger) {
+        trigger.addEventListener("click", function() {
+          tapCount++;
+          clearTimeout(tapTimer);
+          tapTimer = setTimeout(function() { tapCount = 0; }, 900);
+          if (tapCount >= 3) {
+            tapCount = 0;
+            showOwnerView();
+          }
+        });
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", function() {
+      initApp();
+      setupSecretAdminAccess();
+    });
   </script>
 </body>
 </html>
